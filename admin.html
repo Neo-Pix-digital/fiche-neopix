@@ -140,7 +140,7 @@ details.sp summary{cursor:pointer;font-weight:600;font-size:14px;padding:6px 0}
   <section class="sec" id="login">
     <h2><span>Clé d’administration</span></h2>
     <div class="card"><div class="f">
-      <label class="l" for="key">Saisissez votre clé. Elle reste enregistrée dans ce navigateur uniquement.</label>
+      <label class="l" for="key">Saisissez la clé d’administration de la fiche. Elle n’est gardée que dans cet onglet, jusqu’à sa fermeture.</label>
       <div class="create"><input type="text" id="key" autocomplete="off" spellcheck="false"><button class="btn" id="ok" type="button">Entrer</button></div>
       <div class="small" id="loginerr"></div>
     </div></div>
@@ -177,11 +177,19 @@ var SB_URL="https://kpkvskuxvrscfhlckxls.supabase.co";
 var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtwa3Zza3V4dnJzY2ZobGNreGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQzNDU4NTgsImV4cCI6MjEwOTkyMTg1OH0.X4UISJ6chZ1zxgfZ_cTyumjbYsnrgq9kdi1ogN439dk";
 var $=function(id){return document.getElementById(id)};
 function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==="class")e.className=attrs[k];else if(k==="text")e.textContent=attrs[k];else e.setAttribute(k,attrs[k])}(kids||[]).forEach(function(c){e.appendChild(c)});return e}
-var KEY="";try{KEY=localStorage.getItem("neopix_admin_key")||""}catch(e){}
+var CLE_ONGLET="neopix_fiche_cle_admin";   /* clé gardée dans cet onglet seulement (jamais dans le stockage partagé du site) */
+var FN_DOCS=SB_URL+"/functions/v1/fiche-documents";
+var KEY="";try{KEY=sessionStorage.getItem(CLE_ONGLET)||"";localStorage.removeItem("neopix_admin_key")}catch(e){}
 async function rpc(fn,args){
   var r=await fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(args)});
   if(!r.ok){var e=new Error("rpc "+r.status);e.status=r.status;throw e}
   var t=await r.text();return t?JSON.parse(t):null;
+}
+/* Suppression d’une fiche : par le serveur, qui efface aussi ses documents stockés */
+async function supprimerFiche(id){
+  var r=await fetch(FN_DOCS,{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify({action:"supprimer_fiche",fiche:id,cle:KEY})});
+  if(!r.ok)throw new Error("suppression "+r.status);
 }
 function linkFor(id,pro){var u=new URL("index.html",location.href);u.search="?c="+id+(pro?"&pro=1":"");return u.toString()}
 function copy(text,btn){
@@ -219,13 +227,13 @@ async function load(){
       var row=el("div",{class:"row"});
       row.appendChild(el("div",{class:"t"},[el("strong",{text:r.label||"Sans nom"}),el("span",{class:"stat",text:r.answers+" réponses · "+r.files+" document"+(r.files>1?"s":"")+" · "+(r.sections?r.sections.length+" sections":"toutes les sections")+" · modifiée "+fmtDate(r.updated_at)})]));
       var b=el("div",{class:"btns"});
-      var open=el("a",{class:"btn",href:linkFor(r.id,true),target:"_blank",rel:"noopener",text:"Ouvrir la fiche",style:"text-decoration:none"});
+      var open=el("a",{class:"btn",href:linkFor(r.id,true),text:"Ouvrir la fiche",style:"text-decoration:none"});
       var cp=el("button",{class:"btn alt",type:"button",text:"Copier le lien client"});
       cp.addEventListener("click",function(){copy(linkFor(r.id,false),cp)});
       var del=el("button",{class:"btn danger",type:"button",text:"Supprimer"});
       del.addEventListener("click",function(){
         if(del.dataset.arm!=="1"){del.dataset.arm="1";del.textContent="Confirmer la suppression";setTimeout(function(){del.dataset.arm="";del.textContent="Supprimer"},4000);return}
-        rpc("admin_delete",{p_key:KEY,p_id:r.id}).then(load,function(){del.textContent="Échec"});
+        supprimerFiche(r.id).then(load,function(){del.textContent="Échec"});
       });
       var sb=el("button",{class:"btn alt",type:"button",text:"Sections affichées"});
       var ed=el("div",{class:"editor",hidden:""});ed.hidden=true;
@@ -243,12 +251,12 @@ async function load(){
 async function enter(k){
   $("loginerr").textContent="";
   try{await rpc("admin_list",{p_key:k})}catch(e){$("loginerr").textContent="Clé incorrecte.";return false}
-  KEY=k;try{localStorage.setItem("neopix_admin_key",k)}catch(e){}
+  KEY=k;try{sessionStorage.setItem(CLE_ONGLET,k)}catch(e){}
   $("login").hidden=true;$("panel").hidden=false;load();return true;
 }
 $("ok").addEventListener("click",function(){enter($("key").value.trim())});
 $("key").addEventListener("keydown",function(e){if(e.key==="Enter")enter($("key").value.trim())});
-$("logout").addEventListener("click",function(){try{localStorage.removeItem("neopix_admin_key")}catch(e){}KEY="";$("panel").hidden=true;$("login").hidden=false;$("key").value=""});
+$("logout").addEventListener("click",function(){try{sessionStorage.removeItem(CLE_ONGLET)}catch(e){}KEY="";$("panel").hidden=true;$("login").hidden=false;$("key").value=""});
 $("reload").addEventListener("click",load);
 $("create").addEventListener("click",async function(){
   var btn=$("create");btn.disabled=true;
